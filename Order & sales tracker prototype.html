@@ -1,0 +1,586 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Order & sales tracker prototype</title>
+<meta name="claude:search" content="Clickable prototype of an Order & Sales tab on a Salesforce Account record page. It shows the account's sales pipeline and won opportunities, and tracks each FOC order on a card with steps from created through approval and SAP sync to completed. Pick a date range, filter by order status, approval and SAP status, and click charts to cross-filter. White Lightning record page with a red brand.">
+<style>
+/*
+ VOICE: a real Salesforce Lightning record page, white and calm, with one new tab doing the work.
+ IDEA: a parcel tracker for FOC orders: every order is a card that shows how far it has travelled to SAP.
+ PICTURE: order cards with a five-step tracker, above them KPIs, won-sales chart, pipeline and the to-do list.
+ COLOUR and TYPE: white ground, SLDS 2 neutrals, Tosoh brand red for marks, links and the active tab; SLDS feedback colours for steps; system UI font.
+ LAYOUT: prototype bar, account header and tab bar as on the user's page, then the tab body full width up to 1320px; grids collapse under 1100 and 640px.
+*/
+:root{color-scheme:light;
+--bg:#fff;--surface:#fff;--surface2:#f7f7f7;--line:#e5e5e5;--border:#c9c9c9;
+--ink:#2e2e2e;--muted:#5c5c5c;--brand:#e4173f;--link:#b8102f;--ly:#c9c9c9;--path:#032d60;
+--ok:#056764;--okbg:#dbf5ee;--warn:#8c4b02;--warnbg:#fef1e4;--err:#8a033e;--errbg:#fddde3;--warnbar:#dd7a01;--errbar:#ba0517;--okbar:#2e844a}
+:root[data-theme=dark]{color-scheme:dark;--bg:#1a1a1a;--surface:#242424;--surface2:#2c2c2c;--line:#3a3a3a;--border:#555;--ink:#e8e8e8;--muted:#b0b0b0;--brand:#ff5a74;--link:#ff8a9c;--ly:#5a5a5a;--path:#5aa4ff;--ok:#3ccfb4;--okbg:#0f3b35;--warn:#ffb562;--warnbg:#46300f;--err:#ff8fb0;--errbg:#4a1427}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;overflow-x:clip}
+button,select,input{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+a{color:var(--link);text-decoration:none}a:hover{text-decoration:underline}
+.proto{display:flex;flex-wrap:wrap;gap:10px 20px;align-items:center;padding:10px max(3vw,16px);background:var(--surface2);border-bottom:1px solid var(--line);font-size:13px;color:var(--muted)}
+.proto b{color:var(--ink)}.proto p{margin:0;flex:1 1 300px}
+.proto label{display:flex;gap:8px;align-items:center}
+select,input[type=date]{min-height:36px;border:1px solid var(--border);border-radius:4px;background:var(--surface);padding:4px 10px;font-size:14px}
+.page{max-width:1320px;margin:0 auto;padding:18px max(2vw,14px) 40px}
+.ahd{display:flex;flex-wrap:wrap;gap:16px;align-items:flex-start;justify-content:space-between}
+.aname{display:flex;gap:14px;align-items:center}
+.aico{width:44px;height:44px;border-radius:50%;background:#5867e8;display:grid;place-items:center;flex:none}
+.aname small{display:block;color:var(--muted);font-size:14px}.aname h1{margin:0;font-size:clamp(24px,3vw,32px);font-weight:400;line-height:1.15}
+.acts{display:flex;flex-wrap:wrap;border:1px solid var(--border);border-radius:20px;overflow:hidden}
+.acts span{padding:8px 16px;color:var(--link);font-weight:600;border-left:1px solid var(--border);white-space:nowrap}.acts span:first-child{border-left:0}
+.hf{display:flex;flex-wrap:wrap;gap:8px 56px;margin:18px 0 22px}
+.hf small{display:block;color:var(--muted);font-size:13px}.hf b{font-weight:400;font-size:15px}
+.tabs{display:flex;gap:4px 34px;border-bottom:1px solid var(--line);overflow-x:auto;scrollbar-width:none}
+.tabs span{padding:12px 0 10px;color:var(--muted);font-size:16px;font-weight:600;white-space:nowrap;border-bottom:3px solid transparent}
+.tabs span.on{color:var(--link);border-bottom-color:var(--brand)}
+.tab{padding-top:16px}
+.bar{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:flex-end;padding:12px 0 14px;border-bottom:1px solid var(--line)}
+.bar label{display:flex;flex-direction:column;gap:2px;font-size:12px;color:var(--muted)}
+.dates{display:flex;gap:6px;align-items:flex-end}
+.dates span{padding-bottom:8px;color:var(--muted)}
+.presets{display:flex;gap:4px;flex-wrap:wrap}
+.presets button,.btn{min-height:36px;border:1px solid var(--border);background:var(--surface);border-radius:4px;padding:0 12px;cursor:pointer;color:var(--link);font-weight:600;white-space:nowrap}
+.presets button[aria-pressed=true]{background:var(--link);border-color:var(--link);color:#fff}
+.btn:hover,.presets button:hover{background:var(--surface2)}.presets button[aria-pressed=true]:hover{background:var(--link)}
+.btn:disabled{opacity:.5;cursor:default}
+.grow{flex:1}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.chips:empty{display:none}
+.chip{display:inline-flex;align-items:center;gap:4px;border:1px solid var(--border);border-radius:16px;padding:2px 4px 2px 10px;font-size:12.5px}
+.chip button{border:0;background:none;cursor:pointer;width:24px;height:24px;border-radius:12px;color:var(--muted)}
+.kp{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px;margin:16px 0}
+.kp div{padding:12px 14px;border:1px solid var(--line);border-radius:8px}
+.kp small{color:var(--muted);font-size:13px;display:block}
+.kp b{display:block;font-size:clamp(20px,2vw,26px);line-height:1.2;margin:4px 0 2px;white-space:nowrap}
+.kp span{color:var(--muted);font-size:12.5px}
+.g3{display:grid;grid-template-columns:1.25fr 1fr 1fr;gap:12px}
+.blk{padding:14px 16px;border:1px solid var(--line);border-radius:8px}
+.blk h3{font-size:13px;font-weight:400;color:var(--muted);margin:0 0 8px}.blk h3+*{margin-bottom:16px}
+.fig{position:relative;height:200px}.fig svg{position:absolute;inset:0;width:100%;height:100%}
+.lg{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:12.5px;color:var(--muted);margin-top:6px}
+.lg i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+.lg button{border:0;background:none;padding:4px 2px;cursor:pointer;color:var(--muted);font-size:12.5px}
+.lg button[aria-pressed=true]{color:var(--ink);font-weight:700}
+.rows{display:grid;gap:6px}
+.row{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) auto;gap:8px;align-items:center;font-size:13px;border:0;background:none;padding:2px 0;text-align:left;width:100%}
+button.row{cursor:pointer;border-radius:4px}button.row:hover{background:var(--surface2)}
+.row .fill{display:block;height:12px;background:var(--brand);border-radius:2px;min-width:2px}
+.row em{font-style:normal;color:var(--muted);text-align:right;white-space:nowrap}
+.seg{display:flex;height:14px;border-radius:7px;overflow:hidden;gap:2px;background:var(--surface2)}
+.pth{display:flex;gap:4px}
+.pth button{flex:1;border:0;background:var(--line);color:var(--ink);padding:8px 4px;font-size:12.5px;cursor:pointer;clip-path:polygon(0 0,92% 0,100% 50%,92% 100%,0 100%,6% 50%)}
+.pth button[aria-pressed=true]{background:var(--path);color:#fff}
+.att{list-style:none;margin:0;padding:0;display:grid;gap:4px}
+.att button,.att a{display:block;width:100%;text-align:left;border:0;background:none;padding:6px 8px;border-radius:4px;cursor:pointer;font-size:13px;color:var(--ink);border-left:3px solid var(--warnbar)}
+.att button:hover,.att a:hover{background:var(--surface2);text-decoration:none}.att .e{border-left-color:var(--errbar)}
+.att button[aria-pressed=true]{background:var(--surface2)}
+.att small{display:block;color:var(--link)}
+.none{color:var(--muted);font-size:13px;padding:6px 0}
+.lhd{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:22px 0 12px}
+.lhd h2{margin:0;font-size:18px;font-weight:600;flex:1}
+.lhd label{font-size:13px;color:var(--muted);display:flex;gap:6px;align-items:center}
+.toggle{display:inline-flex;border:1px solid var(--border);border-radius:4px;overflow:hidden}
+.toggle button{border:0;background:var(--surface);min-height:34px;padding:0 12px;cursor:pointer;color:var(--link);font-weight:600}
+.toggle button+button{border-left:1px solid var(--border)}.toggle button[aria-pressed=true]{background:var(--link);color:#fff}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,380px),1fr));gap:12px}
+.oc{border:1px solid var(--line);border-radius:10px;padding:14px 16px 12px;border-top:4px solid var(--okbar);background:var(--surface);box-shadow:0 1px 2px rgba(0,0,0,.05)}
+.oc.w{border-top-color:var(--warnbar)}.oc.e{border-top-color:var(--errbar)}
+.ot{display:flex;justify-content:space-between;gap:10px;align-items:baseline}
+.ot a{font-size:16px;font-weight:700}.ot b{font-size:20px;white-space:nowrap}
+.om{color:var(--muted);font-size:12.5px;margin:2px 0 14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.steps{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));list-style:none;margin:0;padding:0}
+.steps li{position:relative;text-align:center;font-size:11.5px;color:var(--muted);padding-top:26px;line-height:1.25}
+.steps li::before{content:"";position:absolute;top:4px;left:50%;transform:translateX(-50%);width:16px;height:16px;border-radius:50%;background:var(--surface);border:2px solid var(--border);z-index:1}
+.steps li::after{content:"";position:absolute;top:11px;left:-50%;width:100%;height:2px;background:var(--line)}
+.steps li:first-child::after{display:none}
+.steps li.done{color:var(--ink)}.steps li.done::before{background:var(--okbar);border-color:var(--okbar)}.steps li.done::after{background:var(--okbar)}
+.steps li.now{color:var(--warn);font-weight:700}.steps li.now::before{background:var(--warnbg);border-color:var(--warnbar);box-shadow:0 0 0 4px var(--warnbg)}.steps li.now::after{background:var(--okbar)}
+.steps li.err{color:var(--err);font-weight:700}.steps li.err::before{background:var(--errbar);border-color:var(--errbar)}.steps li.err::after{background:var(--okbar)}
+.steps small{display:block;font-weight:400;color:var(--muted)}
+.of{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center;margin-top:12px;padding-top:10px;border-top:1px solid var(--line);font-size:12.5px;color:var(--muted)}
+.bd{display:inline-block;border-radius:10px;padding:1px 8px;font-size:11.5px;font-weight:600;white-space:nowrap;background:var(--line);color:var(--ink)}
+.bd.w{background:var(--warnbg);color:var(--warn)}.bd.e{background:var(--errbg);color:var(--err)}.bd.s{background:var(--okbg);color:var(--ok)}
+.scroll{overflow-x:auto;border:1px solid var(--line);border-radius:8px}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th{text-align:left;background:var(--surface2);color:var(--muted);font-weight:600;padding:0;border-bottom:1px solid var(--line);white-space:nowrap}
+th button{border:0;background:none;width:100%;text-align:inherit;padding:9px 12px;cursor:pointer;color:inherit;font-weight:600}
+td{padding:9px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+.n{text-align:right;white-space:nowrap}th.n button{text-align:right}
+.more{display:flex;justify-content:center;gap:10px;align-items:center;margin-top:14px;color:var(--muted);font-size:13px}
+.empty{border:1px dashed var(--border);border-radius:10px;padding:28px;text-align:center;color:var(--muted)}
+.note{color:var(--muted);font-size:12.5px;margin:18px 0 0}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:#2e2e2e;color:#fff;padding:10px 16px;border-radius:6px;font-size:13px;opacity:0;transition:opacity .2s;pointer-events:none}
+.toast.on{opacity:1}.toast.err{background:#ba0517}
+@media(prefers-reduced-motion:reduce){.toast{transition:none}}
+@media(max-width:1100px){.kp{grid-template-columns:repeat(3,minmax(0,1fr))}.g3{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.g3 .blk:first-child{grid-column:1/-1}}
+@media(max-width:640px){.kp{grid-template-columns:repeat(2,minmax(0,1fr))}.g3{grid-template-columns:minmax(0,1fr)}.acts{display:none}.hf{gap:8px 28px}.bar label{flex:1 1 140px}.dates{flex-wrap:wrap}
+.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 12px;padding-inline-start:calc(8em + 12px);text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--muted)}.stack td:empty{display:none}}
+</style>
+</head>
+<body>
+<div class="proto">
+  <p><b>Prototype:</b> the Order &amp; Sales tab on the Account page, on Tosoh QA data (snapshot 10 Dec 2026). Everything in the tab works; the header and other tabs are only for context.</p>
+  <label for="acc">Sample account <select id="acc"></select></label>
+</div>
+<div class="page">
+  <header class="ahd">
+    <div class="aname">
+      <span class="aico" aria-hidden="true"><svg width="24" height="24" viewBox="0 0 24 24"><rect x="5" y="4" width="14" height="16" rx="1" fill="#fff"/><g fill="#5867e8"><rect x="8" y="7" width="2.5" height="2.5"/><rect x="13.5" y="7" width="2.5" height="2.5"/><rect x="8" y="11" width="2.5" height="2.5"/><rect x="13.5" y="11" width="2.5" height="2.5"/><rect x="10.5" y="15.5" width="3" height="4.5"/></g></svg></span>
+      <div><small>Account</small><h1 id="aname"></h1></div>
+    </div>
+    <div class="acts" aria-hidden="true"><span>Create Opportunity</span><span>Create Ship To</span><span>View Account Hierarchy</span><span>Edit</span></div>
+  </header>
+  <div class="hf" id="hfields"></div>
+  <nav class="tabs" aria-label="Record tabs"><span>Details</span><span>Account Relationships</span><span>Opportunities</span><span>Orders</span><span>Campaigns</span><span>Cases</span><span class="on" aria-current="page">Order &amp; Sales</span></nav>
+
+  <main class="tab">
+    <div class="bar">
+      <div class="dates"><label>From<input type="date" id="fFrom"></label><span>–</span><label>To<input type="date" id="fTo"></label></div>
+      <div class="presets" role="group" aria-label="Date presets"><button type="button" data-preset="ytd">This year</button><button type="button" data-preset="last12">Last 12 months</button><button type="button" data-preset="all">All time</button></div>
+      <label>Order status<select id="fStatus"></select></label>
+      <label>Approval<select id="fApproval"></select></label>
+      <label>SAP status<select id="fSap"></select></label>
+      <span class="grow"></span>
+      <button class="btn" id="reset" type="button">Reset</button>
+    </div>
+    <div class="chips" id="chips"></div>
+    <div class="kp" id="kpis"></div>
+    <div class="g3">
+      <div class="blk"><h3>Sales: won opportunities by month, this year vs last</h3><div class="fig" id="trend"></div><div class="lg" id="trendLg"></div></div>
+      <div class="blk"><h3>Sales: open pipeline by stage, €</h3><div class="rows" id="stages"></div>
+        <h3>FOC orders: status</h3><div class="pth" id="path"></div>
+        <h3>FOC orders: SAP sync</h3><div class="seg" id="seg"></div><div class="lg" id="segLg"></div></div>
+      <div class="blk"><h3>Needs attention</h3><ul class="att" id="att"></ul>
+        <h3 style="margin-top:16px">Delivered to, FOC orders</h3><div class="rows" id="ship"></div></div>
+    </div>
+    <div class="lhd">
+      <h2 id="listTitle">FOC orders</h2>
+      <label for="sort">Sort <select id="sort"><option value="orderDate|desc">Newest first</option><option value="orderDate|asc">Oldest first</option><option value="focValue|desc">Highest value</option><option value="orderNumber|desc">Order number</option></select></label>
+      <div class="toggle" role="group" aria-label="View"><button type="button" data-view="cards">Tracker</button><button type="button" data-view="table">Table</button></div>
+      <button class="btn" id="copy" type="button">Copy CSV</button>
+    </div>
+    <div id="list"></div>
+    <div class="more" id="more"></div>
+    <p class="note">Rules: orders are FOC orders (<code>FOC__c = true</code>) created with the Create FOC Order button on the opportunity; sales come from opportunities. The date range filters orders by order date and won sales by close date; open pipeline shows all open opportunities. Tracker steps: Created → Approved → Sent to SAP (first sync started) → Synced in SAP → Completed. Record links open the QA org, where many of these orders have since been deleted.</p>
+  </main>
+</div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+<script>
+/*
+ * Order & sales tracker prototype: renders the Option D Account-page tab from a QA data snapshot.
+ * In the LWC the same shape comes from CtrAccountOrderSalesTracker.getTracker(accountId, filterJson).
+ *
+ * @Author: <ad.soyad@inspark.com>
+ * @Reviewer <ad.soyad@inspark.com>
+ */
+{
+const SNAPSHOT = {"snapshot": "2026-12-10", "source": "Tosoh QA sandbox", "accounts": [{"id": "001WH00000ri4RBYAY", "name": "Test EA 7.10.3", "opportunities": [{"id": "006WH00000QCa7BYAT", "name": "TBG > Test EA 7.10.3 > Columns", "stage": "Qualification", "amount": 1035.16, "closeDate": "2026-12-18", "isClosed": false, "isWon": false, "category": "Columns"}, {"id": "006WH00000QP2vhYAD", "name": "TBG > Test EA 7.10.3 > Columns", "stage": "Proposal", "amount": 0, "closeDate": "2026-12-24", "isClosed": false, "isWon": false, "category": "Columns"}, {"id": "006WH00000QP2yvYAD", "name": "TBG > Test EA 7.10.3 > Columns", "stage": "Needs Analysis", "amount": 0, "closeDate": "2026-12-23", "isClosed": false, "isWon": false, "category": "Columns"}, {"id": "006WH00000QRAQvYAP", "name": "TBG > Test EA 7.10.3 > Columns", "stage": "Qualification", "amount": 0, "closeDate": "2027-01-01", "isClosed": false, "isWon": false, "category": "Columns"}, {"id": "006WH00000QRBjaYAH", "name": "TBG > Test EA 7.10.3 > Columns", "stage": "Qualification", "amount": 0, "closeDate": "2026-12-17", "isClosed": false, "isWon": false, "category": "Columns"}, {"id": "006WH00000QREW9YAP", "name": "TBG > Test EA 7.10.3 > Columns", "stage": "Needs Analysis", "amount": 0, "closeDate": "2026-12-17", "isClosed": false, "isWon": false, "category": "Columns"}, {"id": "006WH00000QRVSAYA5", "name": "TBG > Test EA 7.10.3 > Instrument", "stage": "Qualification", "amount": 9462237, "closeDate": "2026-12-26", "isClosed": false, "isWon": false, "category": "Instrument"}, {"id": "006WH00000QRhGPYA1", "name": "TBG > Test EA 7.10.3 > Columns", "stage": "Needs Analysis", "amount": 0, "closeDate": "2026-12-25", "isClosed": false, "isWon": false, "category": "Columns"}], "orders": [{"id": "801WH00000wX9XqYAK", "orderNumber": "00000216", "orderDate": "2026-12-07", "status": "In Progress", "approval": "Approved", "sapStatus": "First Sync in Progress", "sapOrderNumber": null, "focValue": null, "opportunityName": "TBG > Test Inspark 3 > Instrument", "opportunityId": null, "category": "Instrument", "shipToId": "001WH00000s3fyoYAA", "shipToName": "Ship-To 2: Test EA 7.10.3 - Test 12.10", "billToId": "001WH00000ri4RBYAY", "billToName": "Test EA 7.10.3"}, {"id": "801WH00000wj4nhYAA", "orderNumber": "00000238", "orderDate": "2026-12-09", "status": "In Progress", "approval": "Auto-approved", "sapStatus": "Synced", "sapOrderNumber": "311268", "focValue": 14555, "opportunityName": "TBG > Test EA 7.10.3 > Columns", "opportunityId": null, "category": "Columns", "shipToId": "001WH00000ri4RBYAY", "shipToName": "Test EA 7.10.3", "billToId": "001WH00000ri4RBYAY", "billToName": "Test EA 7.10.3"}, {"id": "801WH00000wjmofYAA", "orderNumber": "00000235", "orderDate": "2026-12-09", "status": "In Progress", "approval": "Auto-approved", "sapStatus": "Synced", "sapOrderNumber": "311266", "focValue": 16998, "opportunityName": "TBG > Test EA 7.10.3 > Columns", "opportunityId": null, "category": "Columns", "shipToId": "001WH00000ri4RBYAY", "shipToName": "Test EA 7.10.3", "billToId": "001WH00000ri4RBYAY", "billToName": "Test EA 7.10.3"}, {"id": "801WH00000wjnsoYAA", "orderNumber": "00000236", "orderDate": "2026-12-09", "status": "In Progress", "approval": "Auto-approved", "sapStatus": "First Sync in Progress", "sapOrderNumber": null, "focValue": 1051, "opportunityName": "TBG > Test EA 7.10.3 > Columns", "opportunityId": null, "category": "Columns", "shipToId": "001WH00000ri4RBYAY", "shipToName": "Test EA 7.10.3", "billToId": "001WH00000ri4RBYAY", "billToName": "Test EA 7.10.3"}, {"id": "801WH00000wklCFYAY", "orderNumber": "00000246", "orderDate": "2026-12-09", "status": "In Progress", "approval": "Approved", "sapStatus": "First Sync in Progress", "sapOrderNumber": null, "focValue": 9462237, "opportunityName": "TBG > Test EA 7.10.3 > Instrument", "opportunityId": null, "category": "Instrument", "shipToId": "001WH00000ri4RBYAY", "shipToName": "Test EA 7.10.3", "billToId": "001WH00000ri4RBYAY", "billToName": "Test EA 7.10.3"}, {"id": "801WH00000wkmOPYAY", "orderNumber": "00000245", "orderDate": "2026-12-09", "status": "In Progress", "approval": "Auto-approved", "sapStatus": "First Sync in Progress", "sapOrderNumber": null, "focValue": 1051, "opportunityName": "TBG > Test EA 7.10.3 > Columns", "opportunityId": null, "category": "Columns", "shipToId": "001WH00000s3fyoYAA", "shipToName": "Ship-To 2: Test EA 7.10.3 - Test 12.10", "billToId": "001WH00000ri4RBYAY", "billToName": "Test EA 7.10.3"}], "header": {"owner": "Benjamin Chatillon", "status": "Active", "accountType": "Internal", "isSoldTo": true, "sapAccountId": "7020935"}}, {"id": "001WH00000nmcaLYAQ", "name": "Baxter Oncology", "opportunities": [{"id": "006WH00000QCJZOYA5", "name": "TBG > Baxter Oncology > Process Media", "stage": "Proposal", "amount": 16539, "closeDate": "2026-12-31", "isClosed": false, "isWon": false, "category": "Process Media"}, {"id": "006WH00000QNie5YAD", "name": "TBG > Baxter Oncology > Instrument", "stage": "Needs Analysis", "amount": 349981, "closeDate": "2026-12-17", "isClosed": false, "isWon": false, "category": "Instrument"}, {"id": "006WH00000QO5E6YAL", "name": "TBG > Baxter Oncology > Columns", "stage": "Qualification", "amount": 0, "closeDate": "2026-12-23", "isClosed": false, "isWon": false, "category": "Columns"}, {"id": "006WH00000QODoNYAX", "name": "TBG > Baxter Oncology > Columns", "stage": "Qualification", "amount": 0, "closeDate": "2026-12-31", "isClosed": false, "isWon": false, "category": "Columns"}, {"id": "006WH00000QOIjBYAX", "name": "TBG > Baxter Oncology > Columns", "stage": "Needs Analysis", "amount": 1500, "closeDate": "2027-01-08", "isClosed": false, "isWon": false, "category": "Columns"}, {"id": "006WH00000QOMEyYAP", "name": "TBG > Baxter Oncology > Columns", "stage": "Proposal", "amount": 0, "closeDate": "2026-12-16", "isClosed": false, "isWon": false, "category": "Columns"}, {"id": "006WH00000QOSaUYAX", "name": "TBG > Baxter Oncology > Instrument", "stage": "Qualification", "amount": 22809, "closeDate": "2026-12-09", "isClosed": false, "isWon": false, "category": "Instrument"}, {"id": "006WH00000QOW1NYAX", "name": "TBG > Baxter Oncology > Columns", "stage": "Qualification", "amount": 0, "closeDate": "2026-12-24", "isClosed": false, "isWon": false, "category": "Columns"}, {"id": "006WH00000QRUnpYAH", "name": "TBG > Baxter Oncology > Process Media", "stage": "Needs Analysis", "amount": 0, "closeDate": "2026-12-31", "isClosed": false, "isWon": false, "category": "Process Media"}, {"id": "006WH00000QRW1dYAH", "name": "TBG > Baxter Oncology > Process Media", "stage": "Needs Analysis", "amount": 0, "closeDate": "2026-12-31", "isClosed": false, "isWon": false, "category": "Process Media"}, {"id": "006WH00000QRX5lYAH", "name": "TBG > Baxter Oncology > Process Media", "stage": "Qualification", "amount": 0, "closeDate": "2026-12-31", "isClosed": false, "isWon": false, "category": "Process Media"}, {"id": "006WH00000QRbxNYAT", "name": "TBG > Baxter Oncology > Columns", "stage": "Negotiation", "amount": 0, "closeDate": "2026-12-22", "isClosed": false, "isWon": false, "category": "Columns"}, {"id": "006WH00000QUFSYYA5", "name": "TBG > Baxter Oncology > Process Media", "stage": "Decision", "amount": 92572, "closeDate": "2026-12-31", "isClosed": false, "isWon": false, "category": "Process Media"}], "orders": [{"id": "801WH00000weOblYAE", "orderNumber": "00000229", "orderDate": "2026-12-08", "status": "In Progress", "approval": "Auto-approved", "sapStatus": "Not Synced", "sapOrderNumber": null, "focValue": null, "opportunityName": "TBG > Baxter Oncology > Columns", "opportunityId": null, "category": "Columns", "shipToId": null, "shipToName": null, "billToId": null, "billToName": null}, {"id": "801WH00000weRcrYAE", "orderNumber": "00000228", "orderDate": "2026-12-08", "status": "In Progress", "approval": "Auto-approved", "sapStatus": "Not Synced", "sapOrderNumber": null, "focValue": null, "opportunityName": "TBG > Baxter Oncology > Columns", "opportunityId": null, "category": "Columns", "shipToId": "001WH00000nmcaLYAQ", "shipToName": "Baxter Oncology", "billToId": "001WH00000nmcaLYAQ", "billToName": "Baxter Oncology"}, {"id": "801WH00000wf0q2YAA", "orderNumber": "00000232", "orderDate": "2026-12-08", "status": "In Progress", "approval": "Approved", "sapStatus": "Not Synced", "sapOrderNumber": null, "focValue": 475533, "opportunityName": "TBG > Baxter Oncology > Instrument", "opportunityId": null, "category": "Instrument", "shipToId": "001WH00000nmcaLYAQ", "shipToName": "Baxter Oncology", "billToId": "001WH00000nmcaLYAQ", "billToName": "Baxter Oncology"}, {"id": "801WH00000wf3InYAI", "orderNumber": "00000231", "orderDate": "2026-12-08", "status": "Completed", "approval": "Auto-approved", "sapStatus": "Not Synced", "sapOrderNumber": null, "focValue": 1896, "opportunityName": "TBG > Baxter Oncology > Columns", "opportunityId": null, "category": "Columns", "shipToId": "001WH00000nmcaLYAQ", "shipToName": "Baxter Oncology", "billToId": "001WH00000nmcaLYAQ", "billToName": "Baxter Oncology"}, {"id": "801WH00000wjiZmYAI", "orderNumber": "00000241", "orderDate": "2026-12-09", "status": "In Progress", "approval": "Auto-approved", "sapStatus": "Synced", "sapOrderNumber": "311271", "focValue": 1406, "opportunityName": "TBG > Baxter Oncology > Process Media", "opportunityId": null, "category": "Process Media", "shipToId": "001WH00000nmcaLYAQ", "shipToName": "Baxter Oncology", "billToId": "001WH00000nmcaLYAQ", "billToName": "Baxter Oncology"}, {"id": "801WH00000wkD48YAE", "orderNumber": "00000239", "orderDate": "2026-12-09", "status": "In Progress", "approval": "Auto-approved", "sapStatus": "Synced", "sapOrderNumber": "311269", "focValue": 556, "opportunityName": "TBG > Baxter Oncology > Process Media", "opportunityId": null, "category": "Process Media", "shipToId": "001WH00000nmcaLYAQ", "shipToName": "Baxter Oncology", "billToId": "001WH00000nmcaLYAQ", "billToName": "Baxter Oncology"}, {"id": "801WH00000wkOUBYA2", "orderNumber": "00000240", "orderDate": "2026-12-09", "status": "In Progress", "approval": "Approved", "sapStatus": "Synced", "sapOrderNumber": "311270", "focValue": 2516, "opportunityName": "TBG > Baxter Oncology > Process Media", "opportunityId": null, "category": "Process Media", "shipToId": "001WH00000nmcaLYAQ", "shipToName": "Baxter Oncology", "billToId": "001WH00000nmcaLYAQ", "billToName": "Baxter Oncology"}, {"id": "801WH00000wkTiSYAU", "orderNumber": "00000244", "orderDate": "2026-12-09", "status": "In Progress", "approval": "Auto-approved", "sapStatus": "Synced", "sapOrderNumber": "311276", "focValue": 1051, "opportunityName": "TBG > Baxter Oncology > Columns", "opportunityId": null, "category": "Columns", "shipToId": "001WH00000nmcaLYAQ", "shipToName": "Baxter Oncology", "billToId": "001WH00000nmcaLYAQ", "billToName": "Baxter Oncology"}], "header": {"owner": "Dirk Böser", "status": "Active", "accountType": "Standard", "isSoldTo": true, "sapAccountId": "7020967"}}, {"id": "001WH00000nr22IYAQ", "name": "Takeda Manufacturing Austria AG Zentrallager Smolagasse", "opportunities": [{"id": "006WH00000NDSEmYAP", "name": "AT DEAE 273983", "stage": "Closed Won", "amount": 107904, "closeDate": "2025-01-15", "isClosed": true, "isWon": true, "category": "Process Media"}, {"id": "006WH00000NDSEzYAP", "name": "AT Butyl prod 286183", "stage": "Closed Won", "amount": 222285, "closeDate": "2025-04-01", "isClosed": true, "isWon": true, "category": "Process Media"}, {"id": "006WH00000NDfrXYAT", "name": "AT DEAE 650M 120L 10 Man", "stage": "Closed Won", "amount": 114436, "closeDate": "2026-08-14", "isClosed": true, "isWon": true, "category": "Process Media"}, {"id": "006WH00000NDfrYYAT", "name": "AT Butyl-650M 105L 10 Man", "stage": "Closed Won", "amount": 234902, "closeDate": "2026-08-14", "isClosed": true, "isWon": true, "category": "Process Media"}, {"id": "006WH00000NDfrZYAT", "name": "AT DEAE-650M 120L 10 Man", "stage": "Closed Won", "amount": 114048, "closeDate": "2026-08-14", "isClosed": true, "isWon": true, "category": "Process Media"}, {"id": "006WH00000NDlNJYA1", "name": "AT DEAE-650M 120L 10 Man", "stage": "Proposal", "amount": 125000, "closeDate": "2028-02-01", "isClosed": false, "isWon": false, "category": "Process Media"}, {"id": "006WH00000NDlNKYA1", "name": "AT Butyl-650M 105L 10 Man", "stage": "Proposal", "amount": 250000, "closeDate": "2028-10-20", "isClosed": false, "isWon": false, "category": "Process Media"}, {"id": "006WH00000NDlNLYA1", "name": "AT DEAE-650M 120L 10 Man", "stage": "Proposal", "amount": 125000, "closeDate": "2028-11-06", "isClosed": false, "isWon": false, "category": "Process Media"}, {"id": "006WH00000NDlNNYA1", "name": "AT QAE 900L 10 Man", "stage": "Needs Analysis", "amount": 854000, "closeDate": "2029-03-28", "isClosed": false, "isWon": false, "category": "Process Media"}, {"id": "006WH00000NDlNOYA1", "name": "AT SP‑550C 50L 11 Man", "stage": "Needs Analysis", "amount": 53300, "closeDate": "2029-09-13", "isClosed": false, "isWon": false, "category": "Process Media"}, {"id": "006WH00000NDqMpYAL", "name": "AT QAE-550C production", "stage": "Closed Won", "amount": 769580, "closeDate": "2025-09-11", "isClosed": true, "isWon": true, "category": "Process Media"}, {"id": "006WH00000NDqMqYAL", "name": "AT QAE‑550C production", "stage": "Closed Won", "amount": 769580, "closeDate": "2025-09-11", "isClosed": true, "isWon": true, "category": "Process Media"}, {"id": "006WH00000NDqQTYA1", "name": "AT QAE 1800L 10 Man", "stage": "Closed Won", "amount": 1493211, "closeDate": "2026-03-27", "isClosed": true, "isWon": true, "category": "Process Media"}, {"id": "006WH00000NDqSIYA1", "name": "AT Butyl 650M 110L 10 Man", "stage": "Closed Won", "amount": 215000, "closeDate": "2026-07-31", "isClosed": true, "isWon": true, "category": "Process Media"}, {"id": "006WH00000NDqVMYA1", "name": "AT SP-550C 50L 11 Man", "stage": "Closed Lost", "amount": 50715, "closeDate": "2027-07-01", "isClosed": true, "isWon": false, "category": "Process Media"}, {"id": "006WH00000NDqVUYA1", "name": "AT Butyl-650M 105L 10 Man", "stage": "Proposal", "amount": 244387, "closeDate": "2027-11-19", "isClosed": false, "isWon": false, "category": "Process Media"}, {"id": "006WH00000NDqVVYA1", "name": "AT SP‑550C 50L 11 Man", "stage": "Proposal", "amount": 51300, "closeDate": "2027-12-01", "isClosed": false, "isWon": false, "category": "Process Media"}], "orders": [], "header": {"owner": "Stephanie Brueck", "status": "Active", "accountType": "Standard", "isSoldTo": true, "sapAccountId": "7000008"}}]};
+const ORG_URL = 'https://tosohbioscience--qa.sandbox.lightning.force.com/lightning/r/';
+const TODAY = '2026-12-10';
+const STAGES = ['Qualification', 'Needs Analysis', 'Proposal', 'Decision', 'Negotiation'];
+const STATUSES = ['In Progress', 'Completed', 'Cancelled'];
+const APPROVALS = ['In-progress', 'Approved', 'Auto-approved', 'Rejected'];
+const SAP_STATUSES = [['Not Synced', 'Not synced', 'e', 'var(--errbar)'], ['First Sync in Progress', 'First sync', 'w', 'var(--warnbar)'], ['Synced', 'Synced', 's', 'var(--okbar)'], ['Error', 'Error', 'e', '#8a033e']];
+const CARD_PAGE = 6;
+const TABLE_PAGE = 10;
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const euro = new Intl.NumberFormat('en-IE', {style: 'currency', currency: 'EUR', maximumFractionDigits: 0});
+const plain = new Intl.NumberFormat('en-IE', {maximumFractionDigits: 0});
+const byId = (elementId) => document.getElementById(elementId);
+const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (character) => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[character]));
+const fmtDate = (isoDate) => { const [year, month, day] = isoDate.split('-'); return `${day} ${MONTHS[Number(month) - 1]} ${year}`; };
+const sumOf = (records, field) => records.reduce((total, record) => total + (record[field] || 0), 0);
+const PRESETS = {ytd: [TODAY.slice(0, 4) + '-01-01', TODAY], last12: [(Number(TODAY.slice(0, 4)) - 1) + TODAY.slice(4), TODAY], all: ['', '']};
+
+const state = {accountIndex: 0, from: PRESETS.last12[0], to: PRESETS.last12[1], status: '', approval: '', sap: '', shipTo: '', focus: null, sortKey: 'orderDate', sortAsc: false, view: 'cards', shown: CARD_PAGE, page: 0};
+
+function showToast(message, isError) {
+    const toast = byId('toast');
+    toast.textContent = message;
+    toast.className = 'toast on' + (isError ? ' err' : '');
+    clearTimeout(showToast.timer);
+    showToast.timer = setTimeout(() => { toast.className = 'toast'; }, 2600);
+}
+
+function inRange(isoDate) {
+    if (!isoDate) {
+        return false;
+    }
+    if (state.from && isoDate < state.from) {
+        return false;
+    }
+    return !state.to || isoDate <= state.to;
+}
+
+function shipToKey(order) {
+    return order.shipToName || 'No ship-to';
+}
+
+function attentionRules(account) {
+    return [
+        {key: 'approval', label: 'waiting for approval', level: 'w', test: (order) => order.approval === 'In-progress'},
+        {key: 'rejected', label: 'rejected', level: 'e', test: (order) => order.approval === 'Rejected'},
+        {key: 'notSynced', label: 'not synced to SAP', level: 'e', test: (order) => order.sapStatus === 'Not Synced' || order.sapStatus === 'Error'},
+        {key: 'firstSync', label: 'waiting for first SAP sync', level: 'w', test: (order) => order.sapStatus === 'First Sync in Progress'},
+        {key: 'shipDiffers', label: 'shipping or billing to another account', level: 'w', test: (order) => (order.shipToId && order.shipToId !== account.id) || (order.billToId && order.billToId !== account.id)},
+        {key: 'noAddress', label: 'missing ship-to or bill-to', level: 'e', test: (order) => !order.shipToId || !order.billToId},
+        {key: 'noValue', label: 'without a FOC value', level: 'w', test: (order) => !order.focValue}
+    ];
+}
+
+function filteredOrders(account, options) {
+    const rules = attentionRules(account);
+    const focusRule = rules.find((rule) => rule.key === state.focus);
+    return account.orders.filter((order) => {
+        if (!inRange(order.orderDate)) {
+            return false;
+        }
+        if (state.status && !options.ignoreStatus && order.status !== state.status) {
+            return false;
+        }
+        if (state.approval && order.approval !== state.approval) {
+            return false;
+        }
+        if (state.sap && order.sapStatus !== state.sap) {
+            return false;
+        }
+        if (state.shipTo && shipToKey(order) !== state.shipTo) {
+            return false;
+        }
+        return options.ignoreFocus || !focusRule || focusRule.test(order);
+    });
+}
+
+function trackerSteps(order) {
+    const approved = order.approval === 'Approved' || order.approval === 'Auto-approved';
+    const sentToSap = order.sapStatus === 'First Sync in Progress' || order.sapStatus === 'Synced';
+    const steps = [{label: 'Created', note: fmtDate(order.orderDate), state: 'done'}];
+    if (approved) {
+        steps.push({label: 'Approved', note: order.approval === 'Auto-approved' ? 'Auto' : '', state: 'done'});
+    } else {
+        steps.push({label: order.approval === 'Rejected' ? 'Rejected' : 'Approval', note: order.approval === 'In-progress' ? 'Waiting' : '', state: order.approval === 'Rejected' ? 'err' : 'now'});
+    }
+    if (order.sapStatus === 'Error') {
+        steps.push({label: 'Sent to SAP', note: 'Error', state: 'err'});
+    } else {
+        steps.push({label: 'Sent to SAP', note: sentToSap || !approved ? '' : 'Not yet', state: sentToSap ? 'done' : (approved ? 'now' : '')});
+    }
+    steps.push({label: 'Synced in SAP', note: order.sapOrderNumber ? '#' + order.sapOrderNumber : (order.sapStatus === 'First Sync in Progress' ? 'In progress' : ''), state: order.sapStatus === 'Synced' ? 'done' : (order.sapStatus === 'First Sync in Progress' ? 'now' : '')});
+    if (order.status === 'Cancelled') {
+        steps.push({label: 'Cancelled', note: '', state: 'err'});
+    } else {
+        steps.push({label: 'Completed', note: '', state: order.status === 'Completed' ? 'done' : (order.sapStatus === 'Synced' ? 'now' : '')});
+    }
+    return steps;
+}
+
+function healthOf(order) {
+    if (trackerSteps(order).some((step) => step.state === 'err') || order.sapStatus === 'Not Synced' || !order.shipToId || !order.billToId) {
+        return 'e';
+    }
+    if (order.status === 'Completed' || order.sapStatus === 'Synced') {
+        return '';
+    }
+    return 'w';
+}
+
+function fillSelect(selectId, values, currentValue) {
+    byId(selectId).innerHTML = '<option value="">All</option>' + values.map(([value, label]) => `<option value="${esc(value)}"${value === currentValue ? ' selected' : ''}>${esc(label)}</option>`).join('');
+}
+
+function renderHeader(account) {
+    byId('aname').textContent = account.name;
+    const header = account.header || {};
+    const fields = [['Account Owner', header.owner ? `<a href="#">${esc(header.owner)}</a>` : ''], ['Status', esc(header.status)], ['Account Type', esc(header.accountType)], ['Is Sold to', header.isSoldTo ? '✓' : ''], ['SAP Account Id', esc(header.sapAccountId)]];
+    byId('hfields').innerHTML = fields.map(([label, value]) => `<div><small>${label}</small><b>${value || '—'}</b></div>`).join('');
+}
+
+function renderFilters(account) {
+    byId('fFrom').value = state.from;
+    byId('fTo').value = state.to;
+    for (const button of document.querySelectorAll('[data-preset]')) {
+        const [presetFrom, presetTo] = PRESETS[button.dataset.preset];
+        button.setAttribute('aria-pressed', String(presetFrom === state.from && presetTo === state.to));
+    }
+    fillSelect('fStatus', STATUSES.map((status) => [status, status]), state.status);
+    fillSelect('fApproval', APPROVALS.map((approval) => [approval, approval]), state.approval);
+    fillSelect('fSap', SAP_STATUSES.map(([value, label]) => [value, label]), state.sap);
+    const chips = [];
+    if (state.shipTo) {
+        chips.push(`<span class="chip">Ship-to: ${esc(state.shipTo)}<button type="button" data-clear="shipTo" aria-label="Clear ship-to">✕</button></span>`);
+    }
+    if (state.focus) {
+        const rule = attentionRules(account).find((item) => item.key === state.focus);
+        chips.push(`<span class="chip">Orders ${esc(rule.label)}<button type="button" data-clear="focus" aria-label="Clear">✕</button></span>`);
+    }
+    byId('chips').innerHTML = chips.join('');
+    for (const button of document.querySelectorAll('[data-view]')) {
+        button.setAttribute('aria-pressed', String(button.dataset.view === state.view));
+    }
+    byId('sort').value = `${state.sortKey}|${state.sortAsc ? 'asc' : 'desc'}`;
+}
+
+function renderKpis(account, orders) {
+    const openOpps = account.opportunities.filter((opp) => !opp.isClosed);
+    const pastClose = openOpps.filter((opp) => opp.closeDate < TODAY).length;
+    const wonOpps = account.opportunities.filter((opp) => opp.isWon && inRange(opp.closeDate));
+    const tiles = [
+        ['Open pipeline', euro.format(sumOf(openOpps, 'amount')), `${openOpps.length} opportunities` + (pastClose ? `, ${pastClose} past close date` : '')],
+        ['Won sales', euro.format(sumOf(wonOpps, 'amount')), `${wonOpps.length} Closed Won in range`],
+        ['FOC orders', plain.format(orders.length), euro.format(sumOf(orders, 'focValue')) + ' FOC value'],
+        ['Waiting for approval', plain.format(orders.filter((order) => order.approval === 'In-progress').length), orders.filter((order) => order.approval === 'Rejected').length + ' rejected'],
+        ['Waiting for SAP', plain.format(orders.filter((order) => order.sapStatus !== 'Synced').length), 'not synced or first sync'],
+        ['Completed · Cancelled', `${orders.filter((order) => order.status === 'Completed').length} · ${orders.filter((order) => order.status === 'Cancelled').length}`, orders.filter((order) => order.status === 'In Progress').length + ' in progress']
+    ];
+    byId('kpis').innerHTML = tiles.map(([label, value, detail]) => `<div><small>${label}</small><b>${esc(value)}</b><span>${esc(detail)}</span></div>`).join('');
+}
+
+function renderTrend(account) {
+    const host = byId('trend');
+    const thisYear = Number(TODAY.slice(0, 4));
+    const totals = {[thisYear]: Array(12).fill(0), [thisYear - 1]: Array(12).fill(0)};
+    for (const opp of account.opportunities) {
+        const year = Number(opp.closeDate.slice(0, 4));
+        if (!opp.isWon || !totals[year]) {
+            continue;
+        }
+        totals[year][Number(opp.closeDate.slice(5, 7)) - 1] += opp.amount || 0;
+    }
+    const yearTotal = (year) => totals[year].reduce((total, value) => total + value, 0);
+    byId('trendLg').innerHTML = `<span><i style="background:var(--brand)"></i>${thisYear}: ${euro.format(yearTotal(thisYear))}</span><span><i style="background:var(--ly)"></i>${thisYear - 1}: ${euro.format(yearTotal(thisYear - 1))}</span>`;
+    const maxValue = Math.max(...totals[thisYear], ...totals[thisYear - 1]);
+    const draw = () => {
+        const width = host.clientWidth;
+        const height = host.clientHeight;
+        if (!maxValue) {
+            host.innerHTML = `<svg viewBox="0 0 ${width} ${height}"><text x="${width / 2}" y="${height / 2}" text-anchor="middle" fill="currentColor" opacity=".6" font-size="13">No won opportunities in ${thisYear - 1} or ${thisYear}</text></svg>`;
+            return;
+        }
+        const bottom = height - 22;
+        const slot = width / 12;
+        const barWidth = Math.max(3, Math.min(14, slot / 3));
+        let marks = `<line x1="0" x2="${width}" y1="${bottom}" y2="${bottom}" stroke="var(--line)"/>`;
+        for (let ind = 0; ind < 12; ind++) {
+            const center = slot * ind + slot / 2;
+            const lastHeight = totals[thisYear - 1][ind] / maxValue * (bottom - 8);
+            const thisHeight = totals[thisYear][ind] / maxValue * (bottom - 8);
+            marks += `<rect x="${center - barWidth - 1}" y="${bottom - lastHeight}" width="${barWidth}" height="${lastHeight}" fill="var(--ly)" rx="1"><title>${MONTHS[ind]} ${thisYear - 1}: ${euro.format(totals[thisYear - 1][ind])}</title></rect>`;
+            marks += `<rect x="${center + 1}" y="${bottom - thisHeight}" width="${barWidth}" height="${thisHeight}" fill="var(--brand)" rx="1"><title>${MONTHS[ind]} ${thisYear}: ${euro.format(totals[thisYear][ind])}</title></rect>`;
+            marks += `<text x="${center}" y="${height - 6}" text-anchor="middle" font-size="11" fill="currentColor" opacity=".7">${width < 420 ? MONTHS[ind][0] : MONTHS[ind]}</text>`;
+        }
+        host.innerHTML = `<svg viewBox="0 0 ${width} ${height}" role="img" aria-label="Won opportunities by month">${marks}</svg>`;
+    };
+    renderTrend.observer?.disconnect();
+    renderTrend.observer = new ResizeObserver(draw);
+    renderTrend.observer.observe(host);
+}
+
+function renderStages(account) {
+    const openOpps = account.opportunities.filter((opp) => !opp.isClosed);
+    const stages = [...STAGES, ...new Set(openOpps.map((opp) => opp.stage).filter((stage) => !STAGES.includes(stage)))];
+    const rows = stages.map((stage) => {
+        const stageOpps = openOpps.filter((opp) => opp.stage === stage);
+        return {stage, count: stageOpps.length, amount: sumOf(stageOpps, 'amount')};
+    }).filter((row) => row.count);
+    const maxAmount = Math.max(1, ...rows.map((row) => row.amount));
+    byId('stages').innerHTML = rows.length ? rows.map((row) => `<div class="row"><span>${esc(row.stage)} (${row.count})</span><span><span class="fill" style="width:${row.amount / maxAmount * 100}%"></span></span><em>${plain.format(row.amount)}</em></div>`).join('') : '<p class="none">No open opportunities</p>';
+}
+
+function renderOrderStatus(orders, ordersAnyStatus) {
+    byId('path').innerHTML = STATUSES.map((status) => `<button type="button" data-status="${status}" aria-pressed="${state.status === status}">${status} ${ordersAnyStatus.filter((order) => order.status === status).length}</button>`).join('');
+    byId('seg').innerHTML = SAP_STATUSES.map(([value, , , color]) => {
+        const count = orders.filter((order) => order.sapStatus === value).length;
+        return count ? `<i style="display:block;flex:${count};background:${color}" title="${value}: ${count}"></i>` : '';
+    }).join('');
+    byId('segLg').innerHTML = SAP_STATUSES.map(([value, label, , color]) => `<button type="button" data-sap="${value}" aria-pressed="${state.sap === value}"><i style="background:${color}"></i>${label} ${orders.filter((order) => order.sapStatus === value).length}</button>`).join('');
+}
+
+function renderAttention(account, orders) {
+    const openPastClose = account.opportunities.filter((opp) => !opp.isClosed && opp.closeDate < TODAY);
+    const items = attentionRules(account).map((rule) => ({rule, matches: orders.filter(rule.test)})).filter((item) => item.matches.length);
+    let html = items.map(({rule, matches}) => `<li><button type="button" class="${rule.level}" data-focus="${rule.key}" aria-pressed="${state.focus === rule.key}"><b>${matches.length} order${matches.length > 1 ? 's' : ''}</b> ${esc(rule.label)}<small>${matches.map((order) => esc(order.orderNumber)).join(', ')}</small></button></li>`).join('');
+    if (openPastClose.length) {
+        html += `<li><a class="w" href="${ORG_URL}Account/${esc(account.id)}/related/Opportunities/view"><b>${openPastClose.length} opportunit${openPastClose.length > 1 ? 'ies' : 'y'}</b> past close date<small>${openPastClose.map((opp) => esc(opp.name)).join(', ')}</small></a></li>`;
+    }
+    byId('att').innerHTML = html || '<li class="none">Nothing needs attention</li>';
+}
+
+function renderShipTo(orders) {
+    const counts = {};
+    for (const order of orders) {
+        counts[shipToKey(order)] = (counts[shipToKey(order)] || 0) + 1;
+    }
+    const entries = Object.entries(counts).sort((first, second) => second[1] - first[1]);
+    const maxCount = Math.max(1, ...entries.map((entry) => entry[1]));
+    byId('ship').innerHTML = entries.length ? entries.map(([name, count]) => `<button type="button" class="row" data-ship="${esc(name)}"><span title="${esc(name)}" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(name)}</span><span><span class="fill" style="width:${count / maxCount * 100}%"></span></span><em>${count}</em></button>`).join('') : '<p class="none">No FOC orders in this view</p>';
+}
+
+function addressBadges(order, account) {
+    const badges = [];
+    if (!order.shipToId) {
+        badges.push('<span class="bd e">No ship-to</span>');
+    } else if (order.shipToId !== account.id) {
+        badges.push('<span class="bd w">Ship-to differs</span>');
+    }
+    if (!order.billToId) {
+        badges.push('<span class="bd e">No bill-to</span>');
+    } else if (order.billToId !== account.id) {
+        badges.push(`<span class="bd w">Bill-to: ${esc(order.billToName)}</span>`);
+    }
+    return badges.join(' ');
+}
+
+function renderCards(account, sorted) {
+    const visible = sorted.slice(0, state.shown);
+    byId('list').innerHTML = `<div class="cards">${visible.map((order) => {
+        const steps = trackerSteps(order);
+        return `<article class="oc ${healthOf(order)}">
+          <div class="ot"><a href="${ORG_URL}Order/${esc(order.id)}/view">${esc(order.orderNumber)}</a><b>${order.focValue ? euro.format(order.focValue) : '—'}</b></div>
+          <div class="om" title="${esc(order.opportunityName)}">${esc(order.opportunityName || 'No opportunity')} · ${esc(order.status)}</div>
+          <ol class="steps">${steps.map((step) => `<li class="${step.state}">${esc(step.label)}${step.note ? `<small>${esc(step.note)}</small>` : ''}</li>`).join('')}</ol>
+          <div class="of"><span>Ship to: ${esc(order.shipToName || '—')}</span> ${addressBadges(order, account)}</div>
+        </article>`;
+    }).join('')}</div>`;
+    byId('more').innerHTML = sorted.length > state.shown ? `<span>Showing ${visible.length} of ${sorted.length}</span><button class="btn" type="button" data-more="1">Show more</button>` : `<span>Showing all ${sorted.length} FOC orders</span>`;
+}
+
+function renderTable(account, sorted) {
+    const columns = [['orderNumber', 'Order', ''], ['orderDate', 'Order date', ''], ['opportunityName', 'Opportunity', ''], ['status', 'Status', ''], ['approval', 'Approval', ''], ['sapStatus', 'SAP status', ''], ['shipToName', 'Ship-to', ''], ['focValue', 'FOC value', 'n']];
+    const pageCount = Math.max(1, Math.ceil(sorted.length / TABLE_PAGE));
+    state.page = Math.min(state.page, pageCount - 1);
+    const pageRows = sorted.slice(state.page * TABLE_PAGE, (state.page + 1) * TABLE_PAGE);
+    const head = columns.map(([key, label, cls]) => `<th class="${cls}" aria-sort="${state.sortKey === key ? (state.sortAsc ? 'ascending' : 'descending') : 'none'}"><button type="button" data-sort="${key}">${label}${state.sortKey === key ? (state.sortAsc ? ' ▲' : ' ▼') : ''}</button></th>`).join('');
+    const body = pageRows.map((order) => {
+        const sapBadge = SAP_STATUSES.find(([value]) => value === order.sapStatus) || [order.sapStatus, order.sapStatus || '—', ''];
+        return `<tr><td><a href="${ORG_URL}Order/${esc(order.id)}/view">${esc(order.orderNumber)}</a></td><td style="white-space:nowrap">${fmtDate(order.orderDate)}</td><td>${esc(order.opportunityName || '—')}</td><td>${esc(order.status)}</td><td>${esc(order.approval || '—')}</td><td><span class="bd ${sapBadge[2]}">${esc(sapBadge[1])}</span></td><td>${esc(order.shipToName || '—')} ${addressBadges(order, account)}</td><td class="n">${order.focValue ? euro.format(order.focValue) : '—'}</td></tr>`;
+    }).join('');
+    byId('list').innerHTML = `<div class="scroll"><table class="stack"><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table></div>`;
+    byId('more').innerHTML = pageCount > 1 ? `<button class="btn" type="button" data-page="-1"${state.page === 0 ? ' disabled' : ''}>Previous</button><span>Page ${state.page + 1} of ${pageCount}</span><button class="btn" type="button" data-page="1"${state.page >= pageCount - 1 ? ' disabled' : ''}>Next</button>` : `<span>${sorted.length} FOC orders</span>`;
+}
+
+function renderList(account, orders) {
+    const sorted = [...orders].sort((first, second) => {
+        const left = first[state.sortKey] ?? '';
+        const right = second[state.sortKey] ?? '';
+        const result = state.sortKey === 'focValue' ? (Number(left) || 0) - (Number(right) || 0) : String(left).localeCompare(String(right));
+        return state.sortAsc ? result : -result;
+    });
+    renderList.rows = sorted;
+    byId('listTitle').textContent = `FOC orders (${sorted.length})`;
+    if (!sorted.length) {
+        byId('list').innerHTML = `<div class="empty">${account.orders.length ? 'No FOC orders match these filters. Change the date range or reset the filters.' : 'This account has no FOC orders yet. They appear here once someone clicks Create FOC Order on one of its opportunities.'}</div>`;
+        byId('more').innerHTML = '';
+        return;
+    }
+    if (state.view === 'cards') {
+        renderCards(account, sorted);
+    } else {
+        renderTable(account, sorted);
+    }
+}
+
+function render() {
+    try {
+        const account = SNAPSHOT.accounts[state.accountIndex];
+        const orders = filteredOrders(account, {});
+        renderHeader(account);
+        renderFilters(account);
+        renderKpis(account, orders);
+        renderTrend(account);
+        renderStages(account);
+        renderOrderStatus(orders, filteredOrders(account, {ignoreStatus: true}));
+        renderAttention(account, filteredOrders(account, {ignoreFocus: true}));
+        renderShipTo(orders);
+        renderList(account, orders);
+    } catch (error) {
+        showToast('Could not render the tracker: ' + error.message, true);
+    }
+}
+
+function resetFilters() {
+    Object.assign(state, {from: PRESETS.last12[0], to: PRESETS.last12[1], status: '', approval: '', sap: '', shipTo: '', focus: null, shown: CARD_PAGE, page: 0});
+}
+
+byId('acc').innerHTML = SNAPSHOT.accounts.map((account, ind) => `<option value="${ind}">${esc(account.name)}</option>`).join('');
+byId('acc').addEventListener('change', (event) => { state.accountIndex = Number(event.target.value); resetFilters(); render(); });
+const selectBindings = {fStatus: 'status', fApproval: 'approval', fSap: 'sap'};
+for (const [selectId, stateKey] of Object.entries(selectBindings)) {
+    byId(selectId).addEventListener('change', (event) => { state[stateKey] = event.target.value; state.page = 0; state.shown = CARD_PAGE; render(); });
+}
+for (const [inputId, stateKey] of [['fFrom', 'from'], ['fTo', 'to']]) {
+    byId(inputId).addEventListener('change', (event) => {
+        state[stateKey] = event.target.value;
+        if (state.from && state.to && state.from > state.to) {
+            showToast('The start date is after the end date', true);
+        }
+        state.page = 0;
+        render();
+    });
+}
+byId('sort').addEventListener('change', (event) => {
+    const [sortKey, direction] = event.target.value.split('|');
+    state.sortKey = sortKey;
+    state.sortAsc = direction === 'asc';
+    render();
+});
+byId('reset').addEventListener('click', () => { resetFilters(); render(); });
+document.addEventListener('click', (event) => {
+    const target = event.target.closest('button');
+    if (!target) {
+        return;
+    }
+    const data = target.dataset;
+    if (data.preset !== undefined) {
+        [state.from, state.to] = PRESETS[data.preset];
+    } else if (data.status !== undefined) {
+        state.status = state.status === data.status ? '' : data.status;
+    } else if (data.sap !== undefined) {
+        state.sap = state.sap === data.sap ? '' : data.sap;
+    } else if (data.ship !== undefined) {
+        state.shipTo = state.shipTo === data.ship ? '' : data.ship;
+    } else if (data.focus !== undefined) {
+        state.focus = state.focus === data.focus ? null : data.focus;
+    } else if (data.clear !== undefined) {
+        state[data.clear] = data.clear === 'focus' ? null : '';
+    } else if (data.view !== undefined) {
+        state.view = data.view;
+    } else if (data.sort !== undefined) {
+        state.sortAsc = state.sortKey === data.sort ? !state.sortAsc : true;
+        state.sortKey = data.sort;
+    } else if (data.more !== undefined) {
+        state.shown += CARD_PAGE;
+        render();
+        return;
+    } else if (data.page !== undefined) {
+        state.page += Number(data.page);
+        render();
+        return;
+    } else {
+        return;
+    }
+    state.page = 0;
+    state.shown = CARD_PAGE;
+    render();
+});
+byId('copy').addEventListener('click', async () => {
+    try {
+        const header = ['Order', 'Order date', 'Opportunity', 'Status', 'Approval', 'SAP status', 'SAP order', 'Ship-to', 'Bill-to', 'FOC value'];
+        const lines = (renderList.rows || []).map((order) => [order.orderNumber, order.orderDate, order.opportunityName, order.status, order.approval, order.sapStatus, order.sapOrderNumber, order.shipToName, order.billToName, order.focValue ?? ''].map((cell) => `"${String(cell ?? '').replace(/"/g, '""')}"`).join(','));
+        await navigator.clipboard.writeText([header.join(','), ...lines].join('\n'));
+        showToast(`Copied ${lines.length} orders as CSV`);
+    } catch (error) {
+        showToast('Copy was blocked by the browser', true);
+    }
+});
+render();
+}
+</script>
+</body>
+</html>
